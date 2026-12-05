@@ -282,5 +282,43 @@
     box.append(n);
     return box;
   }
-  window.Combo = { findCombos, comboPanel, wants, gist, reset: () => { co = null; } };
+  // ---------- แผ่นป๊อปอัป (ใช้ในมุมมองอัลบั้ม) ----------
+  function openSheet(c, onClose) {
+    closeSheet();
+    const ov = document.createElement('div'); ov.id = 'sheet'; ov.className = 'sheetBg';
+    const sh = document.createElement('div'); sh.className = 'sheet'; sh.setAttribute('role', 'dialog'); sh.setAttribute('aria-label', c.name);
+    const x = document.createElement('button'); x.className = 'sheetX'; x.textContent = '✕'; x.title = 'ปิด';
+    const top = document.createElement('div'); top.className = 'sheetTop';
+    const img = document.createElement('img'); img.dataset.id = c.defId; cachedImg(img, c.defId);
+    const info = document.createElement('div');
+    const n = document.createElement('div'); n.className = 'name'; n.textContent = `${c.name} `;
+    const idt = document.createElement('span'); idt.className = 'cid'; idt.textContent = c.defId + (c.alt ? ' ✦พาราเรล' : ''); n.append(idt);
+    const st = document.createElement('div'); st.className = 'stat'; st.textContent = stat(c) + ` · ${(c.color || []).map((k) => COLORS[k]).join('/')} · ${c.rarity || ''}` + (c.price != null ? ` · ~${usd(c.price)}` : '');
+    const tr = document.createElement('div'); tr.className = 'traits'; tr.textContent = c.traits || '';
+    const t = document.createElement('div'); t.className = 'desc'; t.textContent = c.text || '— ไม่มีความสามารถ —';
+    const act = document.createElement('div'); act.className = 'act';
+    const lab = document.createElement('span'); lab.className = 'lab'; lab.textContent = 'ในคลัง:';
+    const fb = document.createElement('button'); fb.className = 'fav' + (favs.has(c.defId) ? ' on' : ''); fb.textContent = favs.has(c.defId) ? '★' : '☆';
+    fb.onclick = () => { favs.has(c.defId) ? favs.delete(c.defId) : favs.add(c.defId); saveFavs(); updFavN(); fb.className = 'fav' + (favs.has(c.defId) ? ' on' : ''); fb.textContent = favs.has(c.defId) ? '★' : '☆'; };
+    act.append(lab, stepper(c, () => {}), fb);
+    info.append(n, st, tr, act);
+    const iw = document.createElement('div'); iw.className = 'sheetImg';
+    img.onclick = () => zoomCard(c); img.title = 'แตะเพื่อซูม';
+    iw.append(img, zoomBtn(c));
+    top.append(iw, info);
+    sh.append(x, top, t, comboPanel(c));
+    ov.append(sh);
+    const close = () => { closeSheet(); onClose && onClose(); };
+    x.onclick = close;
+    ov.onclick = (e) => { if (e.target === ov) close(); };
+    ov._esc = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', ov._esc);
+    document.body.append(ov); document.body.classList.add('noscroll');
+    x.focus();
+  }
+  function closeSheet() {
+    const ov = document.getElementById('sheet'); if (!ov) return;
+    document.removeEventListener('keydown', ov._esc); ov.remove(); document.body.classList.remove('noscroll');
+  }
+  window.Combo = { findCombos, comboPanel, openSheet, closeSheet, wants, gist, reset: () => { co = null; } };
 })();

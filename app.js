@@ -81,6 +81,25 @@ async function cachedImg(img, id) {
     img.src = blobUrl;
   } catch (e) { direct(); }
 }
+// 🔍 ซูมดูการ์ดเต็มจอ: แสดงรูปย่อที่มีอยู่ทันที แล้วสลับเป็นรูปละเอียด (กว้าง 900px) เมื่อโหลดเสร็จ; แตะรูป = ขยาย 2 เท่า/ย่อกลับ
+const IMG_HI = (id) => IMG(id).replace('&w=320', '&w=900').replace('&q=80', '&q=88');
+function zoomCard(c) {
+  const old = $('zoom'); if (old) old._close();
+  const ov = document.createElement('div'); ov.id = 'zoom'; ov.className = 'zoomBg';
+  const x = document.createElement('button'); x.className = 'zoomX'; x.textContent = '✕'; x.title = 'ปิด';
+  const tip = document.createElement('div'); tip.className = 'zoomTip'; tip.textContent = `${c.name} · ${c.defId} — แตะรูปเพื่อขยาย/ย่อ`;
+  const box = document.createElement('div'); box.className = 'zoomBox';
+  const img = document.createElement('img'); img.alt = c.name; cachedImg(img, c.defId);
+  const hi = new Image(); hi.onload = () => { img.onerror = null; img.src = hi.src; }; hi.src = IMG_HI(c.defId);
+  img.onclick = (e) => { e.stopPropagation(); box.classList.toggle('big'); };
+  box.append(img); ov.append(x, tip, box);
+  const esc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); ov._close(); } };
+  ov._close = () => { document.removeEventListener('keydown', esc, true); ov.remove(); if (!$('sheet')) document.body.classList.remove('noscroll'); };
+  x.onclick = ov._close; ov.onclick = (e) => { if (e.target === ov || e.target === box) ov._close(); };
+  document.addEventListener('keydown', esc, true);
+  document.body.append(ov); document.body.classList.add('noscroll'); x.focus();
+}
+const zoomBtn = (c) => { const b = document.createElement('button'); b.className = 'zoomBtn'; b.textContent = '🔍'; b.title = 'ซูมดูการ์ด'; b.onclick = (e) => { e.stopPropagation(); zoomCard(c); }; return b; };
 // ปุ่มเก็บรูปล่วงหน้า: การ์ดในคลัง + รายการโปรด + เด็คเมต้า (หรือทั้งหมด) ทีละ 6 รูป
 let preRunning = false;
 async function precacheArt(all) {
@@ -535,6 +554,11 @@ function render() {
       if (q) { const o = document.createElement('span'); o.className = 'badge own2'; o.textContent = q + '/' + MAX_COPIES; cell.append(o); }
       if (favs.has(c.defId)) { const f = document.createElement('span'); f.className = 'badge fav2'; f.textContent = '★'; cell.append(f); }
       cell.append(stepper(c, () => { cell.classList.toggle('dim', view !== 'own' && !qty(c.defId)); }));
+      // แตะรูป หรือปุ่ม 🔗 → เปิดแผ่นรายละเอียด + คอมโบ
+      const lk = document.createElement('button'); lk.className = 'cellCombo'; lk.textContent = '🔗'; lk.title = 'คอมโบของใบนี้';
+      const open = (ev) => { ev.stopPropagation(); window.Combo && Combo.openSheet(c, () => { cell.classList.toggle('dim', view !== 'own' && !qty(c.defId)); render(); }); };
+      lk.onclick = open; img.onclick = open; img.style.cursor = 'pointer';
+      cell.append(lk, zoomBtn(c));
       frag.append(cell);
     });
     for (let k = slice.length; k < PER_PAGE; k++) { const e = document.createElement('div'); e.className = 'cell empty'; frag.append(e); }
@@ -552,6 +576,7 @@ function render() {
     const d = document.createElement('div');
     d.className = 'card';
     const img = document.createElement('img'); img.dataset.id = c.defId; io.observe(img);
+    img.className = 'zoomable'; img.title = 'แตะเพื่อซูม'; img.onclick = () => zoomCard(c);
     const box = document.createElement('div'); box.className = 'body';
     const n = document.createElement('div'); n.className = 'name';
     n.textContent = `${lstart + k + 1}. ${c.name}`;
