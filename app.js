@@ -574,6 +574,15 @@ function render() {
     const act = document.createElement('div'); act.className = 'act';
     const lab = document.createElement('span'); lab.textContent = 'ในคลัง:'; lab.className = 'lab';
     act.append(lab, stepper(c, () => { if (view === 'own' && !qty(c.defId)) render(); }));
+    const cb = document.createElement('button'); cb.className = 'comboBtn'; cb.textContent = '🔗 คอมโบ'; cb.title = 'หาการ์ดที่เล่นคอมโบกับใบนี้ + ขั้นตอน';
+    cb.onclick = () => {
+      const ex = box.querySelector('.combo');
+      if (ex) { ex.remove(); cb.classList.remove('on'); return; }
+      if (!window.Combo) return;
+      cb.classList.add('on');
+      box.append(Combo.comboPanel(c));
+    };
+    act.append(cb);
     box.append(n, meta, s, tr, t, act);
     d.append(img, box);
     frag.append(d);
@@ -599,7 +608,7 @@ $('csv').onclick = () => {
 };
 $('precache').onclick = () => precacheArt(false);
 $('precacheAll').onclick = () => precacheArt(true);
-$('reload').onclick = () => { decks = null; load(true).then(loadTiers).then(render); };
+$('reload').onclick = () => { decks = null; window.Combo && Combo.reset(); load(true).then(loadTiers).then(render); };
 const render0 = () => { page = 0; render(); };
 $('q').oninput = render0;
 $('prev').onclick = () => { page--; dir = -1; render(); $('list').scrollIntoView({ block: 'start' }); };

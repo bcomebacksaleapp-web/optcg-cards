@@ -81,3 +81,15 @@ html{-webkit-text-size-adjust:100%}
   .curve span{position:absolute;top:-15px;left:0;right:0;text-align:center;font-size:10px;color:#c9ccd8}
   .curveL{display:flex;gap:4px;font-size:10px;color:#8b90a0}.curveL span{flex:1;text-align:center}
   .shape{font-size:11px;color:#9aa0b4;margin:2px 0 4px}
+
+  /* combo */
+  .comboBtn{min-height:34px;padding:0 10px;font-size:13px}.comboBtn.on{background:#3a4272;border-color:#5864a8}
+  .combo{margin-top:8px;padding:8px;background:#171a23;border:1px solid #2a2d38;border-radius:8px;font-size:13px}
+  .comboHead{font-weight:700;color:#ffd572;margin-bottom:4px}
+  .comboGroup{margin:10px 0 4px;color:#8fb4ff;font-weight:600}
+  .comboRow{display:flex;gap:8px;padding:6px 0;border-top:1px solid #22252f}
+  .comboRow img{width:56px;height:78px;object-fit:cover;border-radius:5px;flex:none;background:#1f222c}
+  .comboRow .name{font-size:13px}.pill.has{background:#1d3a27;border-color:#3f8a56;color:#7be39a}
+  .why{color:#9aa0b4;font-size:12px;margin:2px 0}
+  .steps{margin:4px 0;padding-left:20px;line-height:1.45}.steps li{margin:2px 0}
+  .raw{font-size:11px;color:#8b90a0}.raw summary{cursor:pointer;min-height:24px}
