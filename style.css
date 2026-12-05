@@ -71,3 +71,13 @@ html{-webkit-text-size-adjust:100%}
   #credit{font-size:10px;color:#6b7080;padding:8px 12px;text-align:center}
   .empty-msg{padding:24px 12px;color:#8b90a0;text-align:center}
   @media(max-width:600px){.strip{grid-template-columns:repeat(6,1fr)}}
+
+  #deckNote{margin:0 0 8px;background:#1a1d27;border:1px solid #2a2d38;border-radius:8px;padding:6px 10px;font-size:13px;line-height:1.5}
+  #deckNote summary{cursor:pointer;color:#8fb4ff;font-weight:600;min-height:28px;display:flex;align-items:center}
+  #deckNote ul{margin:4px 0 8px;padding-left:20px}#deckNote .note{padding-top:4px}
+  #deckShape table{border-collapse:collapse;margin:4px 0}#deckShape td{padding:1px 8px 1px 0}
+  .curve{display:flex;align-items:flex-end;gap:4px;height:70px;margin:6px 0 2px}
+  .curve div{flex:1;background:#3a4272;border-radius:3px 3px 0 0;position:relative;min-height:2px}
+  .curve span{position:absolute;top:-15px;left:0;right:0;text-align:center;font-size:10px;color:#c9ccd8}
+  .curveL{display:flex;gap:4px;font-size:10px;color:#8b90a0}.curveL span{flex:1;text-align:center}
+  .shape{font-size:11px;color:#9aa0b4;margin:2px 0 4px}

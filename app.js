@@ -227,6 +227,8 @@ function buildDeck() {
   [...best.take].map(([b, n]) => [byBase.get(b)[0], n]).sort((a, b) => (a[0].cost || 0) - (b[0].cost || 0) || a[0].name.localeCompare(b[0].name)).forEach(([c, n]) => {
     const s = document.createElement('span'); s.className = 'chip'; s.textContent = `${n}× ${c.cost ?? 0}💰 ${c.name}`; s.title = c.base; wrap.append(s);
   });
+  const sh = document.createElement('div'); sh.className = 'shape'; sh.textContent = 'โครงสร้าง: ' + shapeLine(shapeOf([...best.take].map(([id, q]) => ({ id, qty: q })))) + ' · + DON!! 10 ใบ (แยก)';
+  wrap.append(sh);
   $('deck').replaceChildren(wrap);
 }
 
@@ -240,6 +242,7 @@ async function loadTiers() {
     tiers = {}; Object.entries(j.tiers).forEach(([id, t]) => (tiers[id] = { tier: t }));
   } catch (e) { /* ไม่มีเทียร์ก็ใช้ส่วนอื่นได้ */ }
   await loadDecks();
+  try { renderDeckNote(); } catch (e) {}
   cardTier = {};
   (decks || []).filter((d) => !isOld(d)).forEach((d) => {
     const t = (tiers[d.leader] || {}).tier; if (!t) return;
@@ -343,11 +346,56 @@ function analyze() {
 }
 
 const deckInfo = (r) => [srcLabel(r.src) + ((SRCS[r.src] || {}).old ? ' (เมต้าเก่า)' : ''), KIND[r.kind] || '', r.wr != null ? `WR ${r.wr}%` + (r.games ? ` (${r.games} เกม)` : '') : '', r.share != null ? `ใช้ ${r.share}%` : ''].filter(Boolean).join(' · ');
+// ---------- โครงสร้างเด็ค ----------
+// นับประเภท / counter / คีย์เวิร์ด / กราฟคอสต์ ของลิสต์ (ไม่รวม Leader)
+function shapeOf(ids) {
+  const s = { n: 0, Character: 0, Event: 0, Stage: 0, c0: 0, c1k: 0, c2k: 0, cev: 0, trig: 0, block: 0, curve: {}, uniq: ids.length, four: 0 };
+  ids.forEach((x) => {
+    const c = (byBase.get(x.id) || [])[0]; if (!c) return;
+    s.n += x.qty; s[c.type] = (s[c.type] || 0) + x.qty;
+    if (x.qty >= 4) s.four++;
+    if (c.type === 'Character') { if (c.counter === 2000) s.c2k += x.qty; else if (c.counter === 1000) s.c1k += x.qty; else s.c0 += x.qty; }
+    if (c.type === 'Event' && (c.kw || []).includes('Counter')) s.cev += x.qty;
+    if ((c.kw || []).includes('Trigger')) s.trig += x.qty;
+    if ((c.kw || []).includes('Blocker')) s.block += x.qty;
+    const k = Math.min(c.cost || 0, 8); s.curve[k] = (s.curve[k] || 0) + x.qty;
+  });
+  return s;
+}
+const shapeLine = (s) => `ตัวละคร ${s.Character} · อีเวนต์ ${s.Event} · สเตจ ${s.Stage} | Counter +1000 ×${s.c1k} · +2000 ×${s.c2k} · อีเวนต์เคาน์เตอร์ ${s.cev} | Blocker ${s.block} · Trigger ${s.trig}`;
+function renderDeckNote() {
+  const lists = (decks || []).filter((d) => !isOld(d) && d.kind !== 'core' && d.ids.reduce((a, x) => a + x.qty, 0) === DECK_SIZE);
+  if (!lists.length) { $('deckShape').textContent = 'ยังไม่มีข้อมูลเด็คเมต้า'; return; }
+  const all = lists.map((d) => shapeOf(d.ids));
+  const avg = (k) => all.reduce((a, s) => a + s[k], 0) / all.length;
+  const rng = (k) => { const v = all.map((s) => s[k]).sort((a, b) => a - b); return `${v[Math.floor(v.length * 0.1)]}–${v[Math.floor(v.length * 0.9)]}`; };
+  const fmt = (k) => `≈ ${Math.round(avg(k))} ใบ <span style="color:#8b90a0">(ส่วนใหญ่ ${rng(k)})</span>`;
+  const fmts = [...new Set(lists.map((d) => (SRCS[d.src] || {}).format))].join('/');
+  $('shapeSrc').textContent = `(เฉลี่ยจากลิสต์ทัวร์เมต้า ${lists.length} ลิสต์ · ${fmts} · ดึงเมื่อ ${deckMeta.fetched})`;
+  const cv = {}; all.forEach((s) => Object.entries(s.curve).forEach(([k, v]) => (cv[k] = (cv[k] || 0) + v / all.length)));
+  const mx = Math.max(...Object.values(cv));
+  const bars = Array.from({ length: 9 }, (_, k) => `<div style="height:${((cv[k] || 0) / mx) * 100}%"><span>${(cv[k] || 0).toFixed(1)}</span></div>`).join('');
+  const lab = Array.from({ length: 9 }, (_, k) => `<span>${k === 8 ? '8+' : k}</span>`).join('');
+  $('deckShape').innerHTML = `<table>
+    <tr><td>ตัวละคร (Character)</td><td>${fmt('Character')}</td></tr>
+    <tr><td>อีเวนต์ (Event)</td><td>${fmt('Event')}</td></tr>
+    <tr><td>สเตจ (Stage)</td><td>${fmt('Stage')}</td></tr>
+    <tr><td>ตัวละคร Counter +1000</td><td>${fmt('c1k')}</td></tr>
+    <tr><td>ตัวละคร Counter +2000</td><td>${fmt('c2k')}</td></tr>
+    <tr><td>อีเวนต์ [Counter]</td><td>${fmt('cev')}</td></tr>
+    <tr><td>มี [Blocker]</td><td>${fmt('block')}</td></tr>
+    <tr><td>มี [Trigger]</td><td>${fmt('trig')}</td></tr>
+    <tr><td>จำนวนแบบการ์ดในเด็ค</td><td>≈ ${Math.round(avg('uniq'))} แบบ (ใส่ 4 ใบ ≈ ${Math.round(avg('four'))} แบบ)</td></tr></table>
+    <div>กราฟคอสต์เฉลี่ย (จำนวนใบต่อคอสต์):</div><div class="curve">${bars}</div><div class="curveL">${lab}</div>
+    <div style="color:#8b90a0;font-size:12px;margin-top:4px">สรุปง่ายๆ: ตัวละครราว 4 ใน 5 ของเด็ค ใบคอสต์ 1 เยอะเป็นพิเศษ (ตัวค้นการ์ด/ตั้งเกม) ตามด้วยกลุ่มคอสต์ 4–6 และตัวจบคอสต์สูง · ควรมี Counter (+1000/+2000/อีเวนต์เคาน์เตอร์) รวมราว 30 ใบไว้กันโดนตี · แต่ละ Leader ต่างกันมาก ดูลิสต์จริงในแท็บ 💡 แนะนำ</div>`;
+}
+
 // แถบการ์ดของเด็ค: มีครบสว่าง, ขาดมืด, แสดง มี/ต้องใช้
 function deckStrip(r, hl) {
   const wrap = document.createElement('div');
   const head = document.createElement('div'); head.className = 'stripHead';
   head.textContent = `${r.name}${r.tier ? ' · ' + r.tier : ''} [${deckInfo(r)}] — มี ${r.have}/${r.total} ใบ` + (r.missN ? ` · ขาด ${r.missN} ใบ ≈ ${usd(r.cost)}` : ' · ครบแล้ว ✓') + (leaderTiers(r.leader) ? ` · tier: ${leaderTiers(r.leader)}` : '');
+  const sh = document.createElement('div'); sh.className = 'shape'; sh.textContent = (r.kind === 'core' ? 'แกนหลัก (ไม่ครบ 50): ' : 'โครงสร้าง: ') + shapeLine(shapeOf(r.ids));
   const g = document.createElement('div'); g.className = 'strip';
   r.need.forEach((x) => {
     const h = Math.min(baseQty(x.id), x.qty);
@@ -362,7 +410,7 @@ function deckStrip(r, hl) {
     g.append(cell);
   });
   const a = document.createElement('a'); a.href = r.list; a.target = '_blank'; a.rel = 'noopener'; a.className = 'src'; a.textContent = 'ที่มา: ' + (r.from || r.list);
-  wrap.append(head, g, a);
+  wrap.append(head, sh, g, a);
   return wrap;
 }
 function makeExpandable(row, getDecks, hl) {
