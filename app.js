@@ -409,7 +409,7 @@ function renderDeckNote() {
     <div style="color:#8b90a0;font-size:12px;margin-top:4px">สรุปง่ายๆ: ตัวละครราว 4 ใน 5 ของเด็ค ใบคอสต์ 1 เยอะเป็นพิเศษ (ตัวค้นการ์ด/ตั้งเกม) ตามด้วยกลุ่มคอสต์ 4–6 และตัวจบคอสต์สูง · ควรมี Counter (+1000/+2000/อีเวนต์เคาน์เตอร์) รวมราว 30 ใบไว้กันโดนตี · แต่ละ Leader ต่างกันมาก ดูลิสต์จริงในแท็บ 💡 แนะนำ</div>`;
 }
 
-// แถบการ์ดของเด็ค: มีครบสว่าง, ขาดมืด, แสดง มี/ต้องใช้
+// แถบการ์ดของเด็ค: มีอย่างน้อย 1 ใบสว่าง (ยังไม่ครบ = ป้ายส้ม), ไม่มีเลยมืด, แสดง มี/ต้องใช้
 function deckStrip(r, hl) {
   const wrap = document.createElement('div');
   const head = document.createElement('div'); head.className = 'stripHead';
@@ -419,7 +419,7 @@ function deckStrip(r, hl) {
   r.need.forEach((x) => {
     const h = Math.min(baseQty(x.id), x.qty);
     const cell = document.createElement('div');
-    cell.className = 'scell' + (h >= x.qty ? '' : ' dim') + (x.id === hl ? ' hl' : '');
+    cell.className = 'scell' + (h ? '' : ' dim') + (h && h < x.qty ? ' part' : '') + (x.id === hl ? ' hl' : '');
     cell.title = `${nameOf(x.id)} (${x.id}) มี ${h}/${x.qty}`;
     if (!byBase.has(x.id)) { cell.textContent = nameOf(x.id); cell.classList.add('noimg'); }
     else { const img = document.createElement('img'); img.dataset.id = x.id; io.observe(img); cell.append(img); }
