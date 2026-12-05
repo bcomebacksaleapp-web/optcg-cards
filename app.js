@@ -17,7 +17,9 @@ const SRC = 'cards.json';
 const IMG_BASE = 'https://optcgapi.com/media/static/Card_Images/';
 const $ = (id) => document.getElementById(id);
 let cards = [], byId = new Map(), byBase = new Map(), SETS = {}, KW = [], dataInfo = {};
-const IMG = (id) => { const c = byId.get(id) || (byBase.get(id) || [])[0]; return IMG_BASE + ((c && c.img) || id) + '.jpg'; };
+// รูปต้นฉบับ ~200KB และโฮสต์ช้า → ย่อผ่าน wsrv.nl (webp กว้าง 320px ~40KB, เปิด CORS) แล้วเก็บใน Cache API; ถ้าใช้ไม่ได้ค่อยโหลดต้นฉบับ
+const IMG_ORIG = (id) => { const c = byId.get(id) || (byBase.get(id) || [])[0]; const f = (c && c.img) || id; return /^https?:/.test(f) ? f : IMG_BASE + f + '.jpg'; };
+const IMG = (id) => 'https://wsrv.nl/?url=' + encodeURIComponent(IMG_ORIG(id).replace(/^https:\/\//, '')) + '&w=320&output=webp&q=80';
 
 const MAX_COPIES = 4; // ต่อเลขการ์ด ในเด็ค
 const DECK_SIZE = 50; // ไม่นับ Leader
@@ -31,7 +33,7 @@ const stat = (c) => c.type === 'Leader'
 const toRow = (c, i) => ({
   no: i + 1, id: c.defId, base: c.base, qty: qty(c.defId), name: c.name, type: c.type, color: (c.color || []).join('/'),
   cost: c.cost ?? '', power: c.power ?? '', life: c.life ?? '', counter: c.counter ?? '', attribute: c.attr || '', traits: c.traits || '',
-  rarity: c.rarity, set: c.set, set_name: (SETS[c.set] || {}).name || '', parallel: c.alt ? 'yes' : '', price_usd: c.price ?? '', text: c.text || '', image: IMG(c.defId),
+  rarity: c.rarity, set: c.set, set_name: (SETS[c.set] || {}).name || '', parallel: c.alt ? 'yes' : '', price_usd: c.price ?? '', text: c.text || '', image: IMG_ORIG(c.defId),
 });
 
 async function load(force) {
@@ -55,30 +57,69 @@ function setData(j) {
   byBase.forEach((l) => l.sort((a, b) => (a.alt ? 1 : 0) - (b.alt ? 1 : 0) || a.rank - b.rank));
 }
 
-// แคชรูปการ์ดด้วย Cache API ถ้าโฮสต์รูปเปิด CORS; ถ้าไม่เปิด → โหลดรูปตรงๆ (และจำไว้ ไม่ลองซ้ำ)
-let imgCache, imgNoCors = false;
-async function cachedImg(img, id) {
+// แคชรูปการ์ดถาวรในเครื่อง (Cache API) → เปิดครั้งต่อไป/ออฟไลน์ไม่ต้องโหลดใหม่
+const ART_CACHE = 'optcg-card-art-v2';
+let imgCache;
+const isImg = (r) => r && r.ok && /^image\//.test(r.headers.get('content-type') || '');
+async function fetchArt(id) {
+  imgCache ||= await caches.open(ART_CACHE);
   const url = IMG(id);
-  const direct = () => { img.onerror = () => { img.style.visibility = 'hidden'; }; img.src = url; };
-  if (imgNoCors) return direct();
-  try {
-    imgCache ||= await caches.open('optcg-card-art-v1');
-    if ((await imgCache.match(url)) && !/^image\//.test((await imgCache.match(url)).headers.get('content-type') || '')) await imgCache.delete(url);
-    let res = await imgCache.match(url);
-    if (!res) {
-      const net = await fetch(url);
-      if (!net.ok || !/^image\//.test(net.headers.get('content-type') || '')) throw new Error('img ' + net.status);
-      await imgCache.put(url, net.clone());
-      res = net;
-    }
-    const blobUrl = URL.createObjectURL(await res.blob());
-    img.onload = () => URL.revokeObjectURL(blobUrl);
-    img.src = blobUrl;
-  } catch (e) {
-    if (e instanceof TypeError) imgNoCors = true;
-    direct(); // ไม่ลบการ์ดทิ้งเมื่อรูปโหลดไม่ได้
-  }
+  let res = await imgCache.match(url);
+  if (isImg(res)) return res;
+  const net = await fetch(url);
+  if (!isImg(net)) throw new Error('img ' + net.status);
+  await imgCache.put(url, net.clone());
+  return net;
 }
+async function cachedImg(img, id) {
+  // ไม่ลบการ์ดทิ้งเมื่อรูปโหลดไม่ได้: ลองรูปย่อ → ต้นฉบับ → ซ่อนเฉพาะรูป
+  const direct = () => { img.onerror = () => { img.onerror = () => { img.style.visibility = 'hidden'; }; img.src = IMG_ORIG(id); }; img.src = IMG(id); };
+  try {
+    const blobUrl = URL.createObjectURL(await (await fetchArt(id)).blob());
+    img.onload = () => URL.revokeObjectURL(blobUrl);
+    img.onerror = () => { URL.revokeObjectURL(blobUrl); direct(); };
+    img.src = blobUrl;
+  } catch (e) { direct(); }
+}
+// ปุ่มเก็บรูปล่วงหน้า: การ์ดในคลัง + รายการโปรด + เด็คเมต้า (หรือทั้งหมด) ทีละ 6 รูป
+let preRunning = false;
+async function precacheArt(all) {
+  if (preRunning) { preRunning = false; return; }
+  const ids = new Set();
+  if (all) cards.forEach((c) => ids.add(c.defId));
+  else {
+    owned.forEach((_, id) => ids.add(id)); favs.forEach((id) => ids.add(id));
+    (decks || []).forEach((d) => [d.leader, ...d.ids.map((x) => x.id)].forEach((b) => byBase.has(b) && ids.add(byBase.get(b)[0].defId)));
+  }
+  const list = [...ids].filter((id) => byId.has(id));
+  imgCache ||= await caches.open(ART_CACHE);
+  const todo = [];
+  for (const id of list) if (!isImg(await imgCache.match(IMG(id)))) todo.push(id);
+  const btn = $('precache'), msg = $('artMsg');
+  let ok = 0, bad = 0;
+  preRunning = true; btn.textContent = '⏸ หยุดเก็บรูป';
+  try { navigator.storage && navigator.storage.persist && await navigator.storage.persist(); } catch (e) {}
+  const worker = async () => {
+    while (preRunning && todo.length) {
+      const id = todo.shift();
+      try { await fetchArt(id); ok++; } catch (e) { bad++; }
+      msg.textContent = `กำลังเก็บรูป ${ok + bad}/${ok + bad + todo.length}` + (bad ? ` (ไม่สำเร็จ ${bad})` : '');
+    }
+  };
+  await Promise.all(Array.from({ length: 6 }, worker));
+  const stopped = !preRunning;
+  preRunning = false; btn.textContent = '📥 เก็บรูปไว้ในเครื่อง';
+  msg.textContent = (stopped ? 'หยุดแล้ว: ' : 'เสร็จแล้ว: ') + `เก็บใหม่ ${ok} รูป · มีอยู่แล้ว ${list.length - ok - bad - todo.length}` + (bad ? ` · ไม่สำเร็จ ${bad} (ลองกดใหม่)` : '') + ` จาก ${list.length} รูป`;
+  artInfo();
+}
+async function artInfo() {
+  try {
+    const n = (await (await caches.open(ART_CACHE)).keys()).length;
+    const est = navigator.storage && navigator.storage.estimate ? await navigator.storage.estimate() : null;
+    $('artInfo').textContent = `รูปในเครื่อง ${n}/${cards.length}` + (est ? ` · ใช้พื้นที่ ${(est.usage / 1048576).toFixed(0)} MB` : '');
+  } catch (e) { $('artInfo').textContent = 'เบราว์เซอร์นี้เก็บรูปไม่ได้'; }
+}
+caches.delete('optcg-card-art-v1').catch(() => {});
 
 const TH = {
   'On Play': 'เมื่อลงสนาม (On Play)', Trigger: 'ทริกเกอร์ (Trigger)', 'Activate: Main': 'ใช้ในเฟสหลัก (Activate: Main)', Blocker: 'บล็อกเกอร์ (Blocker)',
@@ -200,25 +241,33 @@ async function loadTiers() {
   } catch (e) { /* ไม่มีเทียร์ก็ใช้ส่วนอื่นได้ */ }
   await loadDecks();
   cardTier = {};
-  (decks || []).forEach((d) => {
+  (decks || []).filter((d) => !isOld(d)).forEach((d) => {
     const t = (tiers[d.leader] || {}).tier; if (!t) return;
     [d.leader, ...d.ids.map((x) => x.id)].forEach((b) => { if (!cardTier[b] || TRANK[t] < TRANK[cardTier[b]]) cardTier[b] = t; });
   });
 }
 const tierOf = (c) => cardTier[c.base] || '-';
 
-let decks = null, deckMeta = null;
+// เด็คเมต้าจากหลายแหล่ง (onepiece.gg / optcg.one / opmetagame / Limitless) — ดู tools/scrape_meta.py
+let decks = null, deckMeta = null, SRCS = {}, LEADERS = {};
+let recSrc = 'cur'; // cur = ทุกแหล่งที่เป็นเมต้าปัจจุบัน, all = รวมแหล่งเก่า, หรือคีย์แหล่ง
+const isOld = (d) => !!(SRCS[d.src] || {}).old;
+const KIND = { list: 'ลิสต์ทัวร์', ranked: 'ลิสต์ ranked', core: 'การ์ดแกนหลัก' };
+const srcLabel = (k) => (SRCS[k] || {}).label || k;
 async function loadDecks() {
   if (decks) return decks;
   try {
     const j = await (await fetch(ext.url('decks-meta.json'))).json();
-    deckMeta = { fetched: j.fetched, source: j.source, label: j.label || 'Limitless' };
+    SRCS = j.sources || {}; LEADERS = j.leaders || {};
+    deckMeta = { fetched: j.fetched };
     decks = j.decks.map((d) => ({ ...d }));
   } catch (e) { decks = null; }
   return decks;
 }
+// tier ของ Leader แยกตามแหล่ง เช่น "gg A · opm S"
+const leaderTiers = (b) => { const e = LEADERS[b]; if (!e) return ''; return Object.entries(e.tier || {}).map(([k, t]) => `${srcLabel(k)} ${t}`).join(' · '); };
 
-function done() { fillSelects(); render(); }
+function done() { fillSelects(); render(); artInfo(); }
 
 const inRange = (v, f) => !f || (v != null && (f.endsWith('+') ? v >= +f.slice(0, -1) : v === +f));
 const relTs = (c) => c.rank || 0;
@@ -267,13 +316,18 @@ const nameOf = (b) => { const c = (byBase.get(b) || [])[0]; return c ? c.name : 
 const priceOf = (b) => { const l = (byBase.get(b) || []).filter((c) => c.price != null); return l.length ? Math.min(...l.map((c) => c.price)) : null; };
 const usd = (v) => '$' + v.toFixed(2);
 function analyze() {
-  const rows = decks.map((d) => {
+  const use = decks.filter((d) => recSrc === 'all' || (recSrc === 'cur' ? !isOld(d) : d.src === recSrc));
+  const perLeader = {}; use.forEach((d) => (perLeader[d.leader] = (perLeader[d.leader] || 0) + 1));
+  const rows = use.map((d) => {
     const need = [{ id: d.leader, qty: 1 }, ...d.ids];
     const miss = need.map((x) => ({ id: x.id, qty: x.qty, n: Math.max(0, Math.min(x.qty, MAX_COPIES) - baseQty(x.id)) })).filter((x) => x.n > 0);
     const total = need.reduce((s, x) => s + x.qty, 0);
     const missN = miss.reduce((s, x) => s + x.n, 0);
     const cost = miss.reduce((s, x) => s + (priceOf(x.id) || 0) * x.n, 0);
-    return { ...d, need, miss, missN, total, have: total - missN, cost, tier: (tiers[d.leader] || {}).tier, w: Math.sqrt(d.share || 0.1) };
+    // น้ำหนักเด็ค = คะแนน tier รวมของ Leader (S4 A3 B2 C1) หารด้วยจำนวนลิสต์ของ Leader เดียวกัน (กันนับซ้ำ)
+    const L0 = LEADERS[d.leader] || {};
+    const lw = Math.max(L0.score || 0, Math.sqrt(Math.max(...Object.values(L0.share || { x: d.share || 0.5 }))) / 2, 0.3);
+    return { ...d, need, miss, missN, total, have: total - missN, cost, tier: (tiers[d.leader] || {}).tier, w: lw / perLeader[d.leader] };
   });
   // คะแนนการ์ด: รวมจากเด็คที่ขาดใบนี้ (ต่อจำนวนใบที่ขาด) ยิ่งเด็คนิยม/ยิ่งขาดน้อยยิ่งได้มาก
   const sc = {};
@@ -285,14 +339,15 @@ function analyze() {
     if (d.missN <= 8) e.unlock.push(d.name);
   }));
   const picks = Object.values(sc).map((e) => { const t = cardTier[e.id]; return { ...e, tier: t, score: e.score * (t === 'Tier 1' ? 1.3 : t === 'Tier 2' ? 1.15 : 1) }; }).sort((a, b) => b.score - a.score);
-  return { rows: rows.sort((a, b) => a.missN - b.missN || b.w - a.w), picks };
+  return { rows: rows.sort((a, b) => a.missN / a.total - b.missN / b.total || b.w - a.w), picks, n: use.length };
 }
 
+const deckInfo = (r) => [srcLabel(r.src) + ((SRCS[r.src] || {}).old ? ' (เมต้าเก่า)' : ''), KIND[r.kind] || '', r.wr != null ? `WR ${r.wr}%` + (r.games ? ` (${r.games} เกม)` : '') : '', r.share != null ? `ใช้ ${r.share}%` : ''].filter(Boolean).join(' · ');
 // แถบการ์ดของเด็ค: มีครบสว่าง, ขาดมืด, แสดง มี/ต้องใช้
 function deckStrip(r, hl) {
   const wrap = document.createElement('div');
   const head = document.createElement('div'); head.className = 'stripHead';
-  head.textContent = `${r.name}${r.tier ? ' · ' + r.tier : ''} — มี ${r.have}/${r.total} ใบ · ใช้ ${r.share}% ของเด็คในทัวร์` + (r.missN ? ` · ขาด ${r.missN} ใบ ≈ ${usd(r.cost)}` : ' · ครบแล้ว ✓');
+  head.textContent = `${r.name}${r.tier ? ' · ' + r.tier : ''} [${deckInfo(r)}] — มี ${r.have}/${r.total} ใบ` + (r.missN ? ` · ขาด ${r.missN} ใบ ≈ ${usd(r.cost)}` : ' · ครบแล้ว ✓') + (leaderTiers(r.leader) ? ` · tier: ${leaderTiers(r.leader)}` : '');
   const g = document.createElement('div'); g.className = 'strip';
   r.need.forEach((x) => {
     const h = Math.min(baseQty(x.id), x.qty);
@@ -329,9 +384,18 @@ async function renderRec() {
   box.textContent = 'กำลังโหลดเด็คเมต้า…';
   if (!decks) await loadDecks();
   if (!decks) { box.textContent = 'โหลดเด็คเมต้าไม่ได้'; return; }
-  const { rows, picks } = analyze();
+  const { rows, picks, n: nUsed } = analyze();
   const frag = document.createDocumentFragment();
   const h = (t) => { const e = document.createElement('h3'); e.textContent = t; return e; };
+  // เลือกแหล่งเด็คเมต้า
+  const bar = document.createElement('div'); bar.className = 'row';
+  const sel = document.createElement('select'); sel.id = 'recSrc';
+  sel.add(new Option('แหล่ง: ทุกแหล่ง (เมต้าปัจจุบัน)', 'cur'));
+  Object.entries(SRCS).forEach(([k, v]) => sel.add(new Option(`แหล่ง: ${v.label} · ${v.format}${v.old ? ' (เก่า)' : ''} · ${decks.filter((d) => d.src === k).length} เด็ค`, k)));
+  sel.add(new Option('แหล่ง: ทั้งหมด รวมเมต้าเก่า', 'all'));
+  sel.value = recSrc;
+  sel.onchange = () => { recSrc = sel.value; ext.storage.local.set({ recSrc }); renderRec(); };
+  bar.append(sel); frag.append(bar);
   if (!owned.size) { const p = document.createElement('div'); p.className = 'recrow'; p.textContent = 'ยังไม่มีการ์ดในคลัง — ด้านล่างคือเด็คเมต้าทั้งหมด เพิ่มการ์ดเข้าคลังแล้วระบบจะบอกว่าขาดอะไร'; frag.append(p); }
   frag.append(h('การ์ดที่ควรเสริม (ส่งผลต่อเด็คเมต้ามากสุด)'));
   picks.slice(0, 12).forEach((e, i) => {
@@ -369,12 +433,13 @@ async function renderRec() {
   frag.append(h('เด็คเมต้าที่คุณใกล้ทำได้ที่สุด'));
   rows.forEach((r) => {
     const d = document.createElement('div'); d.className = 'recrow';
-    d.textContent = `${r.name}${r.tier ? ' · ' + r.tier : ''} — มี ${r.have}/${r.total} · ใช้ ${r.share}%` + (r.missN ? ` · ขาด ${r.missN} ใบ ≈ ${usd(r.cost)}` : ' · ครบแล้ว ✓');
+    d.textContent = `${r.name}${r.tier ? ' · ' + r.tier : ''} [${deckInfo(r)}] — มี ${r.have}/${r.total}` + (r.missN ? ` · ขาด ${r.missN} ใบ ≈ ${usd(r.cost)}` : ' · ครบแล้ว ✓');
     makeExpandable(d, () => [r], null);
     frag.append(d);
   });
   const n = document.createElement('div'); n.className = 'recnote';
-  n.textContent = `ประเมินจากเด็คเมต้า ${decks.length} เด็ค (${deckMeta.label}, ดึงเมื่อ ${deckMeta.fetched}; ลิสต์ล่าสุดที่ติดอันดับของแต่ละ archetype): คะแนนการ์ด = ความนิยมของเด็ค (√ share%) × สัดส่วนใบที่ขาด + โบนัสเทียร์ · Tier 1 = share ≥10%, Tier 2 ≥3% · ราคา = market price USD จาก optcgapi (ลายถูกสุด) · นับรวมทุกลาย/พาราเรลของเลขการ์ดเดียวกัน · ไม่ใช่ผลการจำลองการเล่นจริง`;
+  n.textContent = `ประเมินจากเด็คเมต้า ${nUsed} เด็ค (ดึงเมื่อ ${deckMeta.fetched}) จาก ` + Object.values(SRCS).map((v) => `${v.label} [${v.format}${v.note ? ': ' + v.note : ''}]`).join(' · ') +
+    ` — Tier ของ Leader = ค่าเฉลี่ย tier จาก onepiece.gg + opmetagame (S/A ≈ Tier 1); คะแนนการ์ด = น้ำหนัก Leader ÷ จำนวนลิสต์ของ Leader นั้น × สัดส่วนใบที่ขาด + โบนัสเทียร์ · "การ์ดแกนหลัก" ของ onepiece.gg คือ 12 แบบที่ใช้บ่อยสุด ไม่ใช่ลิสต์เต็ม · ราคา = market USD (ลายถูกสุด) · นับรวมทุกลาย/พาราเรล · ไม่ใช่ผลการจำลองการเล่นจริง`;
   frag.append(n);
   box.replaceChildren(frag);
 }
@@ -448,6 +513,7 @@ function render() {
     [TYPES[c.type] || c.type, c.rarity, c.attr].filter(Boolean).forEach((t) => { const s = document.createElement('span'); s.className = 'pill'; s.textContent = t; meta.append(s); });
     const ti = cardTier[c.base];
     if (ti) { const s = document.createElement('span'); s.className = 'pill tier'; s.textContent = c.type === 'Leader' ? ti : 'ใช้ในเด็ค ' + ti; meta.append(s); }
+    if (c.type === 'Leader' && leaderTiers(c.base)) { const s = document.createElement('span'); s.className = 'pill'; s.textContent = leaderTiers(c.base); s.title = 'tier จากแต่ละแหล่ง'; meta.append(s); }
     const s = document.createElement('div'); s.className = 'stat';
     s.textContent = stat(c) + ` · ${setLabel(c)}` + (c.price != null ? ` · ~${usd(c.price)}` : '');
     const tr = document.createElement('div'); tr.className = 'traits'; tr.textContent = c.traits || '';
@@ -483,6 +549,8 @@ $('csv').onclick = () => {
   const csv = '﻿' + [keys.join(','), ...rows.map((r) => keys.map((k) => esc(r[k])).join(','))].join('\n');
   download('optcg-cards.csv', csv, 'text/csv');
 };
+$('precache').onclick = () => precacheArt(false);
+$('precacheAll').onclick = () => precacheArt(true);
 $('reload').onclick = () => { decks = null; load(true).then(loadTiers).then(render); };
 const render0 = () => { page = 0; render(); };
 $('q').oninput = render0;
@@ -508,7 +576,8 @@ $('pin').onkeydown = (e) => { if (e.key === 'Enter') doClear(); };
 
 // แปลงคลังรุ่นเก่า (array) → object
 const toObj = (o) => (Array.isArray(o) ? Object.fromEntries(o.map((id) => [id, 1])) : o || {});
-ext.storage.local.get(['owned', 'favs', 'mode', 'undo']).then((r) => {
+ext.storage.local.get(['owned', 'favs', 'mode', 'undo', 'recSrc']).then((r) => {
+  recSrc = r.recSrc || 'cur';
   undoStack = r.undo || []; updUndo();
   mode = r.mode || 'list'; $('mode').textContent = mode === 'grid' ? '☰ รายการ' : '▦ อัลบั้ม';
   owned = new Map(Object.entries(toObj(r.owned)).filter(([, q]) => q > 0)); favs = new Set(r.favs || []);
@@ -525,7 +594,7 @@ $('tierAddBtn').onclick = () => {
   $('tierOk').hidden = false;
   if (!sel.length) { msg.textContent = 'เลือก Tier ก่อน'; $('tierOk').hidden = true; $('tierConfirm').hidden = false; return; }
   const need = new Map();
-  (decks || []).filter((d) => sel.includes((tiers[d.leader] || {}).tier)).forEach((d) => [{ id: d.leader, qty: 1 }, ...d.ids].forEach((x) => { if (byBase.has(x.id)) need.set(x.id, Math.max(need.get(x.id) || 0, Math.min(x.qty, MAX_COPIES))); }));
+  (decks || []).filter((d) => !isOld(d) && d.kind !== 'core' && sel.includes((tiers[d.leader] || {}).tier)).forEach((d) => [{ id: d.leader, qty: 1 }, ...d.ids].forEach((x) => { if (byBase.has(x.id)) need.set(x.id, Math.max(need.get(x.id) || 0, Math.min(x.qty, MAX_COPIES))); }));
   pendingTierAdd = [...need].map(([b, n]) => ({ id: byBase.get(b)[0].defId, add: n - baseQty(b) })).filter((x) => x.add > 0);
   const copies = pendingTierAdd.reduce((s, x) => s + x.add, 0);
   if (!pendingTierAdd.length) { msg.textContent = `${sel.join(', ')}: มีครบแล้ว (${need.size} เลขการ์ด)`; $('tierOk').hidden = true; $('tierConfirm').hidden = false; return; }

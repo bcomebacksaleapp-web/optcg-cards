@@ -10,7 +10,10 @@ window.Cloud = (function () {
   const LSget = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } };
   const LSset = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
   // config: ที่วางไว้ในแอปนี้ → หรือของแอปอื่นบนโดเมนเดียวกัน (Check-in / Car Mile) ที่เคยวางไว้ในเบราว์เซอร์นี้
-  const findCfg = () => [LSget(K('fbcfg'), null), LSget('fbcfg', null), LSget('cm_fbcfg', null)].find((c) => c && c.apiKey && c.projectId) || null;
+  // config ฝังในแอป (ไม่ใช่ความลับ ถ้า Rules ล็อกเฉพาะอีเมลเจ้าของ) → ใช้ได้ทันทีทุกเครื่อง รวมไอคอน iPhone ที่ storage แยก
+  const FB_CONFIG = null; // เช่น { apiKey: '...', authDomain: '....firebaseapp.com', projectId: '...', appId: '...' }
+  // ลำดับ: ที่วางในแอปนี้ → ฝังในแอป → ของแอปอื่นบนโดเมนเดียวกัน (Snap Cards / Check-in / Car Mile)
+  const findCfg = () => [LSget(K('fbcfg'), null), FB_CONFIG, LSget('snap:fbcfg', null), LSget('fbcfg', null), LSget('cm_fbcfg', null)].find((c) => c && c.apiKey && c.projectId) || null;
   let cfg = findCfg();
   let auth, fs, user, unsub, timer, applying = false;
   const st = { state: cfg ? 'off' : 'disabled', msg: cfg ? 'ยังไม่ได้ล็อกอิน' : 'ยังไม่ได้ตั้งค่า Firebase', email: '', last: LSget(K('cloudLast'), 0) };
