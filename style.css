@@ -119,3 +119,4 @@ html{-webkit-text-size-adjust:100%}
   .zoomBox.big{display:block}
   .zoomBox.big img{max-width:none;max-height:none;width:200%;cursor:zoom-out}
   @media(min-width:700px){.zoomBox.big img{width:auto;height:180%}}
+  .cell .badge.other{background:#2b3a66;color:#cfe0ff;font-size:10px}

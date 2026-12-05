@@ -546,17 +546,21 @@ function render() {
     slice.forEach((c, k) => {
       const cell = document.createElement('div');
       const q = qty(c.defId);
-      cell.className = 'cell card' + (view !== 'own' && !q ? ' dim' : '');
+      // สว่างเมื่อมีการ์ดเลขนี้อย่างน้อย 1 ใบ (แบบไหนก็ได้ รวมพาราเรล) เหมือนแถบเด็ค
+      const bq = baseQty(c.base);
+      cell.className = 'cell card' + (view !== 'own' && !bq ? ' dim' : '');
       cell.title = `${start + k + 1}. ${c.name} (${c.defId}) · ${stat(c)}\n${ds(c)}`;
       const img = document.createElement('img'); img.dataset.id = c.defId; io.observe(img); cell.append(img);
       const ti = cardTier[c.base];
       if (ti && c.type === 'Leader') { const b = document.createElement('span'); b.className = 'badge'; b.textContent = ti.replace('Tier ', 'T'); cell.append(b); }
       if (q) { const o = document.createElement('span'); o.className = 'badge own2'; o.textContent = q + '/' + MAX_COPIES; cell.append(o); }
+      else if (bq) { const o = document.createElement('span'); o.className = 'badge own2 other'; o.textContent = 'แบบอื่น ' + bq; o.title = `มีการ์ด ${c.base} แบบอื่น ${bq} ใบ`; cell.append(o); }
       if (favs.has(c.defId)) { const f = document.createElement('span'); f.className = 'badge fav2'; f.textContent = '★'; cell.append(f); }
-      cell.append(stepper(c, () => { cell.classList.toggle('dim', view !== 'own' && !qty(c.defId)); }));
+      // เปลี่ยนจำนวนแล้ววาดหน้าใหม่ ให้แบบอื่นของเลขเดียวกันในหน้านี้สว่าง/มืดตามด้วย
+      cell.append(stepper(c, () => { if ((byBase.get(c.base) || []).length > 1) render(); else cell.classList.toggle('dim', view !== 'own' && !baseQty(c.base)); }));
       // แตะรูป หรือปุ่ม 🔗 → เปิดแผ่นรายละเอียด + คอมโบ
       const lk = document.createElement('button'); lk.className = 'cellCombo'; lk.textContent = '🔗'; lk.title = 'คอมโบของใบนี้';
-      const open = (ev) => { ev.stopPropagation(); window.Combo && Combo.openSheet(c, () => { cell.classList.toggle('dim', view !== 'own' && !qty(c.defId)); render(); }); };
+      const open = (ev) => { ev.stopPropagation(); window.Combo && Combo.openSheet(c, () => { cell.classList.toggle('dim', view !== 'own' && !baseQty(c.base)); render(); }); };
       lk.onclick = open; img.onclick = open; img.style.cursor = 'pointer';
       cell.append(lk, zoomBtn(c));
       frag.append(cell);
