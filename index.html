@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14161c">
+<title>OP Cards คลังการ์ด One Piece</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="OP Cards">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div id="tabs" class="row"><button class="active" data-view="all">ทั้งหมด</button><button data-view="own">คลัง (<span id="ownedN">0</span>)</button><button data-view="rec">💡 แนะนำ</button><button data-view="fav">★ รายการโปรด (<span id="favN">0</span>)</button></div>
+  <div class="row">
+    <input id="q" placeholder="ค้นหาชื่อ / เลขการ์ด / ความสามารถ / สังกัด…">
+  </div>
+  <div class="row">
+    <select id="color"><option value="">สี (ทั้งหมด)</option><option value="Red">แดง</option><option value="Green">เขียว</option><option value="Blue">น้ำเงิน</option><option value="Purple">ม่วง</option><option value="Black">ดำ</option><option value="Yellow">เหลือง</option><option value="multi">หลายสี</option></select>
+    <select id="ctype"><option value="">ประเภท (ทั้งหมด)</option><option value="Leader">ลีดเดอร์</option><option value="Character">ตัวละคร</option><option value="Event">อีเวนต์</option><option value="Stage">สเตจ</option></select>
+    <select id="cost"><option value="">Cost (ทั้งหมด)</option><option>0</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option><option>7</option><option>8</option><option>9</option><option value="10+">10+</option></select>
+    <select id="power"><option value="">Power (ทั้งหมด)</option><option value="0">0</option><option value="1">1000</option><option value="2">2000</option><option value="3">3000</option><option value="4">4000</option><option value="5">5000</option><option value="6">6000</option><option value="7">7000</option><option value="8">8000</option><option value="9">9000</option><option value="10+">10000+</option></select>
+    <select id="kw"><option value="">คีย์เวิร์ด (ทั้งหมด)</option></select>
+    <select id="rarity"><option value="">Rarity (ทั้งหมด)</option></select>
+    <select id="series"><option value="">ชุด (ทั้งหมด)</option></select>
+    <select id="variant"><option value="">ลาย: ทั้งหมด</option><option value="base">ลายปกติ</option><option value="alt">พาราเรล/ลายพิเศษ</option></select>
+    <select id="tier"><option value="">เมต้า (ทั้งหมด)</option><option value="Tier 1">ใช้ในเด็ค Tier 1</option><option value="Tier 2">ใช้ในเด็ค Tier 2</option><option value="Tier 3">ใช้ในเด็ค Tier 3</option><option value="-">ไม่อยู่ในเด็คเมต้า</option></select>
+    <select id="sort"><option value="new" selected>ชุดใหม่สุด → เก่าสุด</option><option value="old">ชุดเก่าสุด → ใหม่สุด</option><option value="name">ชื่อ A–Z</option><option value="cost">Cost น้อย → มาก</option><option value="price">ราคาสูง → ต่ำ</option></select>
+  </div>
+  <div class="row">
+    <button id="undo" disabled title="ย้อนการแก้ไขคลังครั้งล่าสุด">↶ ย้อน</button>
+    <button id="build">จัดเด็คจากคลัง</button>
+    <button id="clearOwned">ล้างคลัง</button>
+  </div>
+  <div class="row" id="tierAdd">
+    <span style="align-self:center" title="เพิ่มการ์ดทุกใบในเด็คเมต้าของ Leader ใน Tier ที่เลือก">เพิ่มเด็คเมต้า Tier:</span>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="tchk" value="Tier 1" style="flex:none"> 1</label>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="tchk" value="Tier 2" style="flex:none"> 2</label>
+    <label style="display:flex;align-items:center;gap:4px"><input type="checkbox" class="tchk" value="Tier 3" style="flex:none"> 3</label>
+    <button id="tierAddBtn">เพิ่มเข้าคลัง</button>
+  </div>
+  <div id="tierConfirm" class="row" hidden><span id="tierMsg" style="color:#ffcf66"></span><button id="tierOk">ยืนยัน</button><button id="tierNo">ยกเลิก</button></div>
+  <div id="pinRow" class="row" hidden><input id="pin" type="password" inputmode="numeric" placeholder="ใส่รหัสเพื่อล้างคลัง" style="flex:none;width:160px"><button id="pinOk">ยืนยันล้าง</button><button id="pinCancel">ยกเลิก</button><span id="pinMsg" style="color:#ff7b7b;align-self:center"></span></div>
+  <div id="syncRow" hidden>
+    <textarea id="syncCode" rows="3" placeholder="รหัสซิงค์ — วางรหัสจากอีกเครื่องที่นี่" style="width:100%;box-sizing:border-box;background:#1f222c;color:inherit;border:1px solid #333847;border-radius:6px;padding:6px;font-size:16px"></textarea>
+    <div class="row" style="margin-top:6px"><button id="syncCopy">คัดลอกรหัส</button><button id="syncLink">คัดลอกลิงก์</button><button id="syncMerge">นำเข้า (รวม)</button><button id="syncReplace">นำเข้า (แทนที่)</button><button id="syncReplaceOk" hidden>ยืนยันแทนที่</button></div>
+    <div id="syncMsg" style="font-size:12px;margin-bottom:6px"></div>
+    <div id="cloudBox" style="border-top:1px solid #2a2d38;padding-top:6px;margin-bottom:6px">
+      <div style="font-size:12px;margin-bottom:6px">☁ ซิงค์อัตโนมัติ (Firebase): <span id="cloudSt">-</span></div>
+      <div id="cloudInfo" style="font-size:11px;color:#8b90a0;margin-bottom:6px"></div>
+      <div class="row" id="cloudIn"><button id="cloudGoogle">ล็อกอิน Google</button><input id="cloudEmail" type="email" placeholder="อีเมล" autocomplete="username" style="flex:1;min-width:120px"><input id="cloudPass" type="password" placeholder="รหัสผ่าน" autocomplete="current-password" style="flex:1;min-width:100px"><button id="cloudEmailBtn">ล็อกอินอีเมล</button></div>
+      <div class="row" id="cloudOut" hidden><button id="cloudPush">ส่งขึ้น cloud ตอนนี้</button><button id="cloudCmp">เทียบกับ cloud</button><button id="cloudSignOut">ออกจากระบบ</button></div>
+      <div class="row" id="cloudCfgRow"><textarea id="cloudCfg" rows="2" placeholder="วาง firebaseConfig (ใช้ของแอปอื่นได้) { apiKey: ..., projectId: ... }" style="flex:1;background:#1f222c;color:inherit;border:1px solid #333847;border-radius:6px;padding:6px;font-size:16px"></textarea><button id="cloudCfgSave">บันทึก config</button></div>
+    </div>
+  </div>
+  <div id="deck"></div>
+  <div class="row">
+    <button id="json">Export JSON</button>
+    <button id="csv">Export CSV</button>
+    <button id="mode" title="สลับมุมมอง">▦ อัลบั้ม</button>
+        <button id="syncBtn" title="ซิงค์คลังข้ามเครื่อง">⇄ ซิงค์</button>
+    <button id="reload">รีเฟรช</button>
+    <button id="appUpd" title="โหลดแอปเวอร์ชันล่าสุด">⟳ อัปเดตแอป <span id="appVer"></span></button>
+    <span id="status" style="align-self:center"></span>
+  </div>
+</header>
+<div id="list"></div>
+<div id="credit">ข้อมูลการ์ด: optcgapi.com · เด็คเมต้า: Limitless TCG · One Piece Card Game © Eiichiro Oda/Shueisha, Toei Animation, Bandai — แอปส่วนตัว ไม่ได้เกี่ยวข้องกับผู้ถือลิขสิทธิ์</div>
+<div id="pager" hidden><button id="prev">‹ ก่อนหน้า</button><span id="pageInfo"></span><button id="next">ถัดไป ›</button></div>
+<script src="app.js"></script>
+<script src="cloud.js"></script>
+<script>
+  (function () {
+    const $ = (id) => document.getElementById(id);
+    const paint = (s) => {
+      $('cloudSt').textContent = (s.state === 'ok' ? '🟢 ' : s.state === 'sick' ? '🔴 ' : s.state === 'busy' ? '⏳ ' : '⚪ ') + s.msg + (s.email ? ' · ' + s.email : '');
+      $('cloudCfgRow').hidden = Cloud.hasCfg() && !!s.email;
+      $('cloudIn').hidden = !Cloud.hasCfg() || Cloud.isIn(); $('cloudOut').hidden = !Cloud.isIn();
+      if (Cloud.isIn() && !$('cloudInfo').textContent.includes('|')) $('cloudInfo').textContent = 'ติดต่อ cloud ล่าสุด: ' + (s.last ? new Date(s.last).toLocaleString('th-TH') : 'ยังไม่เคยสำเร็จ') + ' · โปรเจกต์ ' + Cloud.project();
+      $('syncBtn').textContent = Cloud.isIn() ? (s.state === 'sick' ? '⇄ ซิงค์ 🔴' : '⇄ ซิงค์ ☁') : '⇄ ซิงค์';
+    };
+    Cloud.onChange(paint); paint(Cloud.status);
+    $('cloudGoogle').onclick = () => Cloud.signIn();
+    $('cloudEmailBtn').onclick = () => Cloud.signInEmail($('cloudEmail').value.trim(), $('cloudPass').value);
+    $('cloudSignOut').onclick = () => Cloud.signOut();
+    $('cloudPush').onclick = () => Cloud.push();
+    const fmt = (t) => (t ? new Date(t).toLocaleString('th-TH') : 'ยังไม่เคยสำเร็จ');
+    $('cloudCmp').onclick = async () => {
+      $('cloudInfo').textContent = 'กำลังอ่านจาก cloud…';
+      try {
+        const r = await Cloud.compare();
+        $('cloudInfo').textContent = !r.exists ? 'cloud ยังไม่มีข้อมูล — กด "ส่งขึ้น cloud ตอนนี้"'
+          : `cloud: คลัง ${r.cloudO} · โปรด ${r.cloudF} (แก้ล่าสุด ${fmt(r.at)} จาก ${r.device}) | เครื่องนี้: คลัง ${r.localO} · โปรด ${r.localF} | ` +
+            (r.onlyLocal || r.onlyCloud ? `⚠ ต่างกัน: เฉพาะเครื่องนี้ ${r.onlyLocal} · เฉพาะ cloud ${r.onlyCloud}` : '✅ ตรงกันครบ');
+      } catch (e) { $('cloudInfo').textContent = '🔴 ' + ((e && e.code) ? `[${e.code}] ` : '') + ((e && e.message) || e); }
+    };
+    $('cloudCfgSave').onclick = () => { if (!Cloud.setConfig($('cloudCfg').value)) $('cloudSt').textContent = '🔴 อ่าน config ไม่ได้ — วางทั้งก้อน { apiKey: ..., projectId: ... }'; };
+    Cloud.init();
+  })();
+</script>
+<script>
+  if ('serviceWorker' in navigator) {
+    // iPhone หน้าโฮม: แอปค้างในหน่วยความจำ ไม่โหลดใหม่เอง → เช็กอัปเดตทุกครั้งที่กลับมาเปิดแอป
+    const hadCtrl = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded) { reloaded = true; location.reload(); } });
+    window.addEventListener('load', () => navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+      document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update().catch(() => {}); });
+    }).catch(() => {}));
+  }
+  caches.keys().then((k) => { const v = k.find((x) => x.startsWith('optcg-')); if (v) document.getElementById('appVer').textContent = '(' + v.replace('optcg-', '') + ')'; }).catch(() => {});
+  // ปุ่มบังคับอัปเดต: ล้างไฟล์แอปที่แคชไว้ (ไม่แตะคลัง/รายการโปรด ที่อยู่ใน localStorage) แล้วโหลดใหม่
+  document.getElementById('appUpd').onclick = async () => {
+    document.getElementById('status').textContent = 'กำลังอัปเดตแอป…';
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+      const keys = await caches.keys();
+      await Promise.all(keys.filter((k) => k.startsWith('optcg-')).map((k) => caches.delete(k)));
+    } catch (e) {}
+    location.replace(location.pathname + '?v=' + Date.now());
+  };
+</script>
+</body>
+</html>

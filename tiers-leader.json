@@ -1,0 +1,23 @@
+{
+ "source": "https://onepiece.limitlesstcg.com/decks",
+ "fetched": "2026-12-05",
+ "rule": "share >=10% Tier 1, >=3% Tier 2, else Tier 3",
+ "tiers": {
+  "OP11-041": "Tier 1",
+  "OP16-022": "Tier 1",
+  "OP15-058": "Tier 1",
+  "OP12-061": "Tier 2",
+  "OP16-080": "Tier 2",
+  "OP15-002": "Tier 3",
+  "OP16-079": "Tier 3",
+  "OP14-020": "Tier 3",
+  "OP16-001": "Tier 3",
+  "OP11-001": "Tier 3",
+  "OP13-002": "Tier 3",
+  "OP09-001": "Tier 3",
+  "OP14-079": "Tier 3",
+  "OP13-001": "Tier 3",
+  "ST30-001": "Tier 3",
+  "OP08-098": "Tier 3"
+ }
+}
